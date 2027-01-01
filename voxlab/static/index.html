@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VoxLab — agents locaux</title>
+    <style>
+        :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+        body { max-width: 960px; margin: 0 auto; padding: 2rem; background: #111827; color: #e5e7eb; }
+        button, input { font: inherit; }
+        button { margin: .25rem; padding: .65rem 1rem; cursor: pointer; }
+        input { width: min(100%, 42rem); padding: .65rem; }
+        #status { padding: .8rem; background: #1f2937; border-radius: .5rem; }
+        #events { display: grid; gap: .8rem; margin-top: 1.5rem; }
+        article { padding: 1rem; background: #1f2937; border-left: 4px solid #60a5fa; border-radius: .4rem; }
+        article.approval { border-left-color: #fbbf24; }
+        article.error { border-left-color: #f87171; }
+        article.tool_result { border-left-color: #34d399; }
+        small { color: #9ca3af; }
+        pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #111827; padding: .7rem; }
+        .actions { margin: 1rem 0; }
+    </style>
+</head>
+<body>
+    <h1>VoxLab</h1>
+    <p>Double agent vocal local : dépôt Docker et PC Windows autorisé.</p>
+    <p id="status">Connexion à l’interface locale…</p>
+    <div class="actions">
+        <button id="start">Démarrer la session</button>
+        <button id="stop">Arrêter</button>
+    </div>
+    <form id="text-form">
+        <input id="text" maxlength="4000" autocomplete="off" placeholder="Exemple : dépôt, montre le statut Git">
+        <button type="submit">Envoyer en simulation</button>
+    </form>
+    <p><small>Le mode simulation est actif par défaut. Le mode réel nécessite Windows, Docker, un microphone et votre clé API locale. Chaque outil demande une approbation par clic.</small></p>
+    <main id="events"></main>
+    <script>
+        const statusElement = document.querySelector("#status");
+        const eventsElement = document.querySelector("#events");
+        let lastId = 0;
+
+        async function api(path, options = {}) {
+            const response = await fetch(path, {
+                credentials: "same-origin",
+                ...options,
+                headers: {"Content-Type": "application/json", ...(options.headers || {})}
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.detail || "Erreur locale");
+            return payload;
+        }
+
+        function render(event) {
+            const article = document.createElement("article");
+            article.className = event.kind;
+            const meta = document.createElement("small");
+            meta.textContent = `${event.id} · ${event.agent} · ${event.kind}`;
+            const content = document.createElement("div");
+            content.textContent = event.content;
+            article.append(meta, content);
+            if (event.data && Object.keys(event.data).length) {
+                const details = document.createElement("pre");
+                details.textContent = JSON.stringify(event.data, null, 2);
+                article.append(details);
+            }
+            if (event.kind === "approval") {
+                const allow = document.createElement("button");
+                allow.textContent = "Approuver";
+                const deny = document.createElement("button");
+                deny.textContent = "Refuser";
+                const resolve = async decision => {
+                    allow.disabled = true;
+                    deny.disabled = true;
+                    try {
+                        await api(`/api/approvals/${event.data.approval_id}`, {
+                            method: "POST",
+                            body: JSON.stringify({decision})
+                        });
+                    } catch (error) {
+                        statusElement.textContent = error.message;
+                        allow.disabled = false;
+                        deny.disabled = false;
+                    }
+                };
+                allow.onclick = () => resolve("allow");
+                deny.onclick = () => resolve("deny");
+                article.append(allow, deny);
+            }
+            eventsElement.append(article);
+            article.scrollIntoView({block: "nearest"});
+        }
+
+        async function poll() {
+            try {
+                const payload = await api(`/api/events?after=${lastId}`);
+                statusElement.textContent = `${payload.mode} · session ${payload.running ? "active" : "arrêtée"}`;
+                for (const event of payload.events) {
+                    render(event);
+                    lastId = Math.max(lastId, event.id);
+                }
+                setTimeout(poll, 1000);
+            } catch (error) {
+                statusElement.textContent = error.message;
+                setTimeout(poll, 2000);
+            }
+        }
+
+        document.querySelector("#start").onclick = async () => {
+            try { await api("/api/voice/start", {method: "POST"}); }
+            catch (error) { statusElement.textContent = error.message; }
+        };
+        document.querySelector("#stop").onclick = async () => {
+            try { await api("/api/voice/stop", {method: "POST"}); }
+            catch (error) { statusElement.textContent = error.message; }
+        };
+        document.querySelector("#text-form").onsubmit = async event => {
+            event.preventDefault();
+            const input = document.querySelector("#text");
+            try {
+                await api("/api/text", {method: "POST", body: JSON.stringify({text: input.value})});
+                input.value = "";
+            } catch (error) { statusElement.textContent = error.message; }
+        };
+        poll();
+    </script>
+</body>
+</html>
