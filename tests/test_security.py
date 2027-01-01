@@ -7,7 +7,16 @@ from voxlab.security import RelativePathPolicy, SafetyError, sanitize, validated
 
 @pytest.mark.parametrize(
     "path",
-    ["../secret.txt", "/etc/passwd", ".git/config", ".env", "cle.pem", "credentials.json"],
+    [
+        "../secret.txt",
+        "/etc/passwd",
+        r"C:\outside",
+        r"\outside",
+        ".git/config",
+        ".env",
+        "cle.pem",
+        "credentials.json",
+    ],
 )
 def test_protected_paths_are_refused(tmp_path: Path, path: str) -> None:
     policy = RelativePathPolicy(tmp_path)
@@ -56,6 +65,8 @@ def test_allowlisted_commands(command: str) -> None:
         "python -m pytest ../../outside",
         "python -m pytest .git/config",
         "python -m pytest /tmp/outside",
+        r"python -m pytest C:\outside",
+        r"python -m pytest \outside",
         "cat .env",
     ],
 )

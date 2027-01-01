@@ -1,5 +1,5 @@
 import shlex
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 
@@ -76,6 +76,10 @@ def sanitize(value: Any) -> Any:
     return str(value)
 
 
+def _is_rooted(path: Path) -> bool:
+    return bool(path.anchor or PureWindowsPath(str(path)).anchor)
+
+
 class RelativePathPolicy:
     def __init__(self, root: Path) -> None:
         self.root = root.expanduser().resolve()
@@ -85,7 +89,7 @@ class RelativePathPolicy:
         if not relative or "\x00" in relative:
             raise SafetyError("Chemin vide ou invalide")
         candidate = Path(relative)
-        if candidate.is_absolute() or ".." in candidate.parts:
+        if _is_rooted(candidate) or ".." in candidate.parts:
             raise SafetyError("Le chemin doit rester relatif au dossier autorisé")
         lowered_parts = {part.lower() for part in candidate.parts}
         if ".git" in lowered_parts or lowered_parts & SENSITIVE_NAMES:
@@ -110,6 +114,8 @@ def _argument_path(part: str) -> Path:
 
 
 def validated_command(command: str) -> list[str]:
+    if "\\" in command:
+        raise SafetyError("Utilisez des chemins avec des barres obliques / dans les commandes")
     try:
         parts = shlex.split(command)
     except ValueError as exc:
@@ -119,7 +125,7 @@ def validated_command(command: str) -> list[str]:
     if any(
         "\x00" in part
         or ".." in _argument_path(part).parts
-        or _argument_path(part).is_absolute()
+        or _is_rooted(_argument_path(part))
         or ".git" in part.lower()
         or _argument_path(part).name.lower() in SENSITIVE_NAMES
         for part in parts

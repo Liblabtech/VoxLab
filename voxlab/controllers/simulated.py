@@ -19,7 +19,7 @@ class LocalFileOperations:
         if path.is_file():
             return [path.name]
         return [
-            str(item.relative_to(self._policy.root))
+            item.relative_to(self._policy.root).as_posix()
             for item in sorted(path.iterdir())
             if not is_protected_name(item.name)
         ][:200]
@@ -41,7 +41,7 @@ class LocalFileOperations:
         path = self._policy.resolve(relative)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
-        return str(path.relative_to(self._policy.root))
+        return path.relative_to(self._policy.root).as_posix()
 
 
 class SimulatedRepoController(LocalFileOperations):
