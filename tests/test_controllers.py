@@ -22,6 +22,15 @@ def test_simulated_repo_file_cycle(tmp_path: Path) -> None:
         controller.read_file("../outside.txt")
 
 
+def test_listing_hides_protected_entries(tmp_path: Path) -> None:
+    controller = SimulatedRepoController(tmp_path)
+    controller.write_file("visible.txt", "visible")
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".env").write_text("simulation", encoding="utf-8")
+    (tmp_path / "cle.pem").write_text("simulation", encoding="utf-8")
+    assert controller.list_files(".") == ["visible.txt"]
+
+
 def test_simulated_repo_command(tmp_path: Path) -> None:
     subprocess.run(["git", "init"], cwd=tmp_path, capture_output=True, check=True)
     controller = SimulatedRepoController(tmp_path)

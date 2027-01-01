@@ -48,6 +48,15 @@ TEST_PREFIXES = (
 )
 
 
+def is_protected_name(name: str) -> bool:
+    lowered = name.lower()
+    return (
+        lowered == ".git"
+        or lowered in SENSITIVE_NAMES
+        or lowered.endswith(tuple(SENSITIVE_SUFFIXES))
+    )
+
+
 def sanitize(value: Any) -> Any:
     if isinstance(value, dict):
         cleaned: dict[str, Any] = {}

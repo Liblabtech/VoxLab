@@ -2,7 +2,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from ..security import RelativePathPolicy, SafetyError, validated_command
+from ..security import RelativePathPolicy, SafetyError, is_protected_name, validated_command
 
 MAX_TEXT_CHARS = 16_000
 MAX_OUTPUT_CHARS = 20_000
@@ -18,7 +18,11 @@ class LocalFileOperations:
             raise SafetyError("Ce chemin n’existe pas")
         if path.is_file():
             return [path.name]
-        return [str(item.relative_to(self._policy.root)) for item in sorted(path.iterdir())[:200]]
+        return [
+            str(item.relative_to(self._policy.root))
+            for item in sorted(path.iterdir())
+            if not is_protected_name(item.name)
+        ][:200]
 
     def read_file(self, relative: str) -> str:
         path = self._policy.resolve(relative)

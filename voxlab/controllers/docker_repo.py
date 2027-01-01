@@ -2,7 +2,13 @@ import subprocess
 import uuid
 from pathlib import Path
 
-from ..security import RelativePathPolicy, SafetyError, validated_command
+from ..security import (
+    SENSITIVE_NAMES,
+    SENSITIVE_SUFFIXES,
+    RelativePathPolicy,
+    SafetyError,
+    validated_command,
+)
 from .simulated import MAX_OUTPUT_CHARS, MAX_TEXT_CHARS
 
 
@@ -92,11 +98,17 @@ class DockerRepoController:
         import json
 
         normalized = self._relative(relative)
+        protected = {".git", *SENSITIVE_NAMES}
+        suffixes = tuple(SENSITIVE_SUFFIXES)
         script = (
             "import json,pathlib,sys; "
             "root=pathlib.Path('/workspace/repo'); "
             "path=root/sys.argv[1]; "
             "items=[path] if path.is_file() else sorted(path.iterdir()); "
+            f"protected={protected!r}; "
+            f"suffixes={suffixes!r}; "
+            "items=[item for item in items if item.name.lower() not in protected "
+            "and not item.name.lower().endswith(suffixes)]; "
             "print(json.dumps([str(item.relative_to(root)) for item in items[:200]]))"
         )
         output = self._exec(["python", "-c", script, normalized])
